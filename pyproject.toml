@@ -8,11 +8,12 @@ version = "0.1.0"
 description = "Standalone MCP server for eLabFTW (MCP 2026-07-28, stateless) with a hosted multi-user proxy"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Kolja Knodel" }]
 keywords = ["mcp", "elabftw", "eln", "model-context-protocol"]
 dependencies = [
-    "mcp[cli]>=2.2.0,<3",
+    "mcp>=2.2.0,<3",
     "httpx>=0.28.0",
     "pyyaml>=6.0",
     "fastapi>=0.110.0",
