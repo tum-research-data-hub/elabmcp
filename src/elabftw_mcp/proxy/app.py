@@ -326,13 +326,19 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @app.get("/status")
     async def status() -> JSONResponse:
+        from ..profiles import PROFILE_NAMES, tools_for_profile
+
+        profile = config.resolve_tool_profile()
         return JSONResponse({
             "service": "elabftw-mcp",
             "mode": "hosted",
             "protocol": "2026-07-28 (stateless) and older handshakes",
             "mcp_endpoint": f"{prefix}/mcp",
-            "ai_available": config.ai_available,
+            "tool_profile": profile,
+            "tool_profiles_available": list(PROFILE_NAMES),
+            "tools_offered": len(tools_for_profile(profile)),
             "write_enabled": config.features.write_enabled,
+            "ai_available": config.ai_available,
         })
 
     @app.get("/register/")

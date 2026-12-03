@@ -28,6 +28,22 @@ ALLOWED_HOSTS = [host for name in _ALLOWED_HOSTNAMES for host in (name, f"{name}
 mcp = MCPServer(get_config().server.name, version=__version__)
 
 
+def apply_tool_profile() -> list[str]:
+    """Drop the tools the configured profile does not contain.
+
+    Call once after the tool modules are imported and before serving. Returns the
+    removed tool names so start-up can log what is not available.
+    """
+    from .profiles import apply_profile_to_features, apply_tool_profile as _apply
+
+    config = get_config()
+    profile = config.resolve_tool_profile()
+    # A read-only profile overrides the feature flags, so a write tool that still
+    # exists in the registry refuses with "not permitted" rather than half-working.
+    apply_profile_to_features(config, profile)
+    return _apply(mcp, profile)
+
+
 def transport_security_settings() -> TransportSecuritySettings:
     return TransportSecuritySettings(allowed_hosts=list(ALLOWED_HOSTS))
 

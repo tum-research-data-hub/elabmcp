@@ -44,9 +44,16 @@ def as_json(payload: Any, *, indent: int = 2) -> str:
 
 
 def build_list_response(results: list[Any], *, limit: int, offset: int,
-                        filters: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Same envelope as elabrmcp: paging + filters_applied + results."""
-    count = len(results)
+                        filters: dict[str, Any] | None = None,
+                        profile: tuple[bool, list[str] | None] | None = None) -> dict[str, Any]:
+    """Same envelope as elabrmcp: paging + filters_applied + results.
+
+    ``profile`` is ``(compact, fields)`` — applied here so every list tool
+    projects its rows the same way.
+    """
+    compact, fields = profile if profile else (False, None)
+    projected = [project_row(row, fields, compact=compact) for row in results]
+    count = len(projected)
     return {
         "paging": {
             "limit": limit,
@@ -59,7 +66,7 @@ def build_list_response(results: list[Any], *, limit: int, offset: int,
             ),
         },
         "filters_applied": filters or {},
-        "results": results,
+        "results": projected,
     }
 
 
@@ -115,6 +122,55 @@ def compact_entity(entity: dict[str, Any], *, drop_body: bool = False) -> dict[s
 
 def compact_list(items: list[Any]) -> list[Any]:
     return [compact_entity(i, drop_body=True) if isinstance(i, dict) else i for i in items]
+
+
+# The row fields a caller needs to read a list result: identity, ownership, status,
+# timestamps and the caller's own permissions. Derived from what GET /experiments
+# actually returns on 6.1.1.
+#
+# Dropped on purpose, because each one is a derivative or a UI detail:
+#   canread_base / canread_is_immutable  — derive from canread
+#   canwrite_base / canwrite_is_immutable — derive from canwrite
+#   category_color / category_color_fg / status_color — web UI only
+#   tags_decoded / tags_id                — derive from tags
+#   orcid, timestampedby, recent_comment, next_step, last_signed_*  — rarely needed
+COMPACT_SUMMARY_FIELDS = (
+    "id", "title", "custom_id", "date", "created_at", "modified_at", "lastchange",
+    "category", "category_title", "status", "status_title",
+    "team", "team_name", "userid", "fullname", "firstname", "lastname",
+    "rating", "state", "locked", "is_pinned", "timestamped", "signature_count",
+    "has_write_access", "canread", "canwrite", "tags",
+)
+
+
+def normalize_fields(fields: Any) -> list[str] | None:
+    """Validate a caller-supplied field projection; None means 'no projection'."""
+    if fields is None:
+        return None
+    if isinstance(fields, str):
+        fields = [part for part in fields.split(",")]
+    if not isinstance(fields, (list, tuple, set)):
+        raise ValueError("'fields' must be a list of field names")
+    cleaned = [str(f).strip() for f in fields if f is not None and str(f).strip()]
+    return list(dict.fromkeys(cleaned)) or None
+
+
+def project_row(row: Any, fields: list[str] | None, *, compact: bool) -> Any:
+    """Compact summary (default) or the requested fields of a single row.
+
+    A projection that matches nothing degrades to the id, so a typo in 'fields'
+    cannot silently produce an empty list of results that look like no hits.
+    """
+    if not isinstance(row, dict):
+        return row
+    if fields:
+        present = [name for name in fields if name in row]
+        if not present:
+            return {"id": row.get("id")}
+        return {name: row[name] for name in present}
+    if not compact:
+        return row
+    return {name: row[name] for name in COMPACT_SUMMARY_FIELDS if name in row}
 
 
 def step_summary(step: dict[str, Any]) -> dict[str, Any]:

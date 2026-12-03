@@ -13,8 +13,6 @@ FLAG_LABELS = {
     "write_create": "creating entities",
     "write_update": "updating entities",
     "write_steps": "changing steps",
-    "write_inventory": "changing inventory",
-    "write_compounds": "changing compounds",
 }
 
 

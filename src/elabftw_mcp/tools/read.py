@@ -11,7 +11,7 @@ from ..client import parse_id
 from ..instance import mcp
 from ..responses import (
     as_json, build_list_response, comment_summary, compact_entity, compact_list,
-    normalize_tags, step_summary, upload_summary,
+    normalize_fields, normalize_tags, step_summary, upload_summary,
 )
 from ..validation import (
     clamp_limit, normalize_ids_to_csv, normalize_offset, normalize_order, normalize_query,
@@ -42,7 +42,9 @@ TAGS_DOC = "Use for exact tag filtering when tag names are known. Example: tags 
 
 async def _list_entities(entity_type: str, *, q=None, extended=None, limit=25, offset=0,
                          category_ids=None, status_ids=None, owner_ids=None, tags=None,
-                         scope=None, state=None, order=None, sort=None) -> str:
+                         scope=None, state=None, order=None, sort=None,
+                         extra_fields=None, compound=None, full=None,
+                         compact: bool = True, fields=None) -> str:
     api = client()
     params = {
         "q": normalize_query(q),
@@ -57,6 +59,9 @@ async def _list_entities(entity_type: str, *, q=None, extended=None, limit=25, o
         "state": normalize_state(state),
         "order": normalize_order(order),
         "sort": normalize_sort(sort),
+        "extra_fields[]": validate_string_array(extra_fields),
+        "compound": normalize_query(compound),
+        "full": normalize_query(full),
     }
     raw = await api.list_json(entity_type, params=params)
     filters = {
@@ -66,11 +71,32 @@ async def _list_entities(entity_type: str, *, q=None, extended=None, limit=25, o
     }
     if extended:
         filters["extended"] = extended
-    return as_json(build_list_response(compact_list(raw), limit=params["limit"],
-                                       offset=params["offset"], filters=filters))
+    if extra_fields:
+        filters["extra_fields"] = validate_string_array(extra_fields)
+    if compound:
+        filters["compound"] = compound
+    if full:
+        filters["full"] = full
+    projection = normalize_fields(fields)
+    if projection:
+        filters["fields"] = projection
+    elif not compact:
+        filters["compact"] = False
+    rows = [r for r in (raw if isinstance(raw, list) else [])]
+    return as_json(build_list_response(rows, limit=params["limit"], offset=params["offset"],
+                                       filters=filters, profile=(compact, projection)))
 
 
-async def _get_entity(entity_type: str, entity_id: Any, *, enrich: bool = True) -> dict[str, Any]:
+async def _get_entity(entity_type: str, entity_id: Any, *, include_comments: bool = False,
+                     include_uploads: bool = False, include_links: bool = False,
+                     include_steps: bool = False,
+                     include_revisions: bool = False) -> dict[str, Any]:
+    """One entity plus exactly the related collections the caller asked for.
+
+    Enrichment is opt-in: fetching an entity used to cost six API requests even
+    when the caller only wanted the record. Revisions matter on signed or
+    timestamped entries, where the history is the evidence.
+    """
     api = client()
     eid = parse_id(entity_id, "id")
     entity = await api.get_json(f"{entity_type}/{eid}")
@@ -82,19 +108,25 @@ async def _get_entity(entity_type: str, entity_id: Any, *, enrich: bool = True) 
            "experiments_templates": "experiment_template", "items_types": "item_type"}.get(
         entity_type, entity_type.rstrip("s"))
     payload: dict[str, Any] = {key: entity}
-    if enrich:
+    if include_comments:
         comments = await safe_fetch(api.list_json(f"{entity_type}/{eid}/comments"))
+        payload["comments"] = [comment_summary(c) for c in comments] if isinstance(comments, list) else comments
+    if include_uploads:
         uploads = await safe_fetch(api.list_json(f"{entity_type}/{eid}/uploads"))
+        payload["uploads"] = [upload_summary(u) for u in uploads] if isinstance(uploads, list) else uploads
+    if include_steps:
         steps = await safe_fetch(api.list_json(f"{entity_type}/{eid}/steps"))
+        payload["steps"] = [step_summary(s) for s in steps] if isinstance(steps, list) else steps
+    if include_links:
         outgoing = await safe_fetch(api.list_json(f"{entity_type}/{eid}/experiments_links"))
         incoming = await safe_fetch(api.list_json(f"{entity_type}/{eid}/items_links"))
-        payload["comments"] = [comment_summary(c) for c in comments] if isinstance(comments, list) else comments
-        payload["uploads"] = [upload_summary(u) for u in uploads] if isinstance(uploads, list) else uploads
-        payload["steps"] = [step_summary(s) for s in steps] if isinstance(steps, list) else steps
         payload["links"] = {
             "experiments_links": [compact_entity(l) for l in outgoing] if isinstance(outgoing, list) else outgoing,
             "items_links": [compact_entity(l) for l in incoming] if isinstance(incoming, list) else incoming,
         }
+    if include_revisions:
+        revisions = await safe_fetch(api.list_json(f"{entity_type}/{eid}/revisions"))
+        payload["revisions"] = revisions
     return payload
 
 
@@ -104,15 +136,20 @@ async def list_experiments(q: Optional[str] = None, limit: int = 25, offset: int
                            status_ids: Optional[list[int]] = None,
                            owner_ids: Optional[list[int]] = None, tags: Optional[list[str]] = None,
                            scope: Optional[str] = None, state: Optional[str] = None,
-                           order: Optional[str] = None, sort: Optional[str] = None) -> str:
+                           order: Optional[str] = None, sort: Optional[str] = None,
+                           extra_fields: Optional[list[str]] = None,
+                           compact: bool = True, fields: Optional[list[str]] = None) -> str:
     """Search or list elabFTW experiments. Returns a structured response with paging metadata,
-    applied filters, and result records. Check paging.returned_count vs paging.limit to detect
+    applied filters, and compact result summaries by default; pass fields=[...] to project, or
+    compact=false for whole rows. Check paging.returned_count vs paging.limit to detect
     further pages. Use the dedicated filter arguments for known category/user/status IDs or tags
-    instead of putting them into q. Always safe to call; never writes anything."""
+    instead of putting them into q; extra_fields filters by custom-field keys. Always safe to
+    call; never writes anything."""
     return await _list_entities("experiments", q=q, limit=limit, offset=offset,
                                 category_ids=category_ids, status_ids=status_ids,
                                 owner_ids=owner_ids, tags=tags, scope=scope, state=state,
-                                order=order, sort=sort)
+                                order=order, sort=sort, extra_fields=extra_fields,
+                                compact=compact, fields=fields)
 
 
 @mcp.tool()
@@ -121,14 +158,18 @@ async def list_items(q: Optional[str] = None, limit: int = 25, offset: int = 0,
                      status_ids: Optional[list[int]] = None,
                      owner_ids: Optional[list[int]] = None, tags: Optional[list[str]] = None,
                      scope: Optional[str] = None, state: Optional[str] = None,
-                     order: Optional[str] = None, sort: Optional[str] = None) -> str:
+                     order: Optional[str] = None, sort: Optional[str] = None,
+                     extra_fields: Optional[list[str]] = None,
+                     compact: bool = True, fields: Optional[list[str]] = None) -> str:
     """Search or list elabFTW database items (resources). Returns a structured response with paging
-    metadata, applied filters, and result records. Check paging.returned_count vs paging.limit to
-    detect further pages. Use the dedicated filter arguments for known IDs or tags instead of q.
-    Always safe to call; never writes anything."""
+    metadata, applied filters, and compact result summaries by default; pass fields=[...] to
+    project, or compact=false for whole rows. Check paging.returned_count vs paging.limit to
+    detect further pages. Use the dedicated filter arguments for known IDs or tags instead of q;
+    extra_fields filters by custom-field keys. Always safe to call; never writes anything."""
     return await _list_entities("items", q=q, limit=limit, offset=offset, category_ids=category_ids,
                                 status_ids=status_ids, owner_ids=owner_ids, tags=tags, scope=scope,
-                                state=state, order=order, sort=sort)
+                                state=state, order=order, sort=sort, extra_fields=extra_fields,
+                                compact=compact, fields=fields)
 
 
 async def _list_templates(entity_type: str, *, limit=25, offset=0, q=None, tags=None,
@@ -175,35 +216,52 @@ async def list_item_types(limit: int = 25, offset: int = 0, q: Optional[str] = N
 
 
 @mcp.tool()
-async def get_experiment(id: int) -> str:
-    """Fetch a single elabFTW experiment by its numeric ID. Returns the full experiment record
-    including body, metadata, tags, comments, links and uploads. Always safe to call; never
-    writes anything."""
-    return as_json(await _get_entity("experiments", id))
+async def get_experiment(id: int, include_comments: bool = False, include_uploads: bool = False,
+                         include_links: bool = False, include_steps: bool = False,
+                         include_revisions: bool = False) -> str:
+    """Fetch a single elabFTW experiment by its numeric ID. Returns the experiment record with body,
+    metadata and tags. Set include_comments / include_uploads / include_links / include_steps /
+    include_revisions to true for the related collections — each one costs an extra API request.
+    Always safe to call; never writes anything."""
+    return as_json(await _get_entity("experiments", id, include_comments=include_comments,
+                                     include_uploads=include_uploads, include_links=include_links,
+                                     include_steps=include_steps,
+                                     include_revisions=include_revisions))
 
 
 @mcp.tool()
-async def get_item(id: int) -> str:
-    """Fetch a single elabFTW database item (resource) by its numeric ID. Returns the item with
-    metadata, tags, comments, links and uploads. Always safe to call; never writes anything."""
-    return as_json(await _get_entity("items", id))
+async def get_item(id: int, include_comments: bool = False, include_uploads: bool = False,
+                   include_links: bool = False, include_steps: bool = False,
+                   include_revisions: bool = False) -> str:
+    """Fetch a single elabFTW database item (resource) by its numeric ID. Returns the item with body,
+    metadata and tags. Set include_comments / include_uploads / include_links / include_steps /
+    include_revisions to true for the related collections — each one costs an extra API request.
+    Always safe to call; never writes anything."""
+    return as_json(await _get_entity("items", id, include_comments=include_comments,
+                                     include_uploads=include_uploads, include_links=include_links,
+                                     include_steps=include_steps,
+                                     include_revisions=include_revisions))
 
 
 @mcp.tool()
-async def get_experiment_template(id: int) -> str:
+async def get_experiment_template(id: int, include_steps: bool = False,
+                                  include_revisions: bool = False) -> str:
     """Fetch a single elabFTW experiment template by its numeric ID. Returns the full template record
-    including body, metadata and steps. Use list_experiment_templates to discover templates and
-    create_experiment_from_template to create an experiment from one. Always safe to call; never
-    writes anything."""
-    return as_json(await _get_entity("experiments_templates", id))
+    including body, metadata and, with include_steps, the steps a new experiment would inherit. Use
+    list_experiment_templates to discover templates and create_experiment_from_template to create an
+    experiment from one. Always safe to call; never writes anything."""
+    return as_json(await _get_entity("experiments_templates", id, include_steps=include_steps,
+                                     include_revisions=include_revisions))
 
 
 @mcp.tool()
-async def get_item_type(id: int) -> str:
+async def get_item_type(id: int, include_steps: bool = False,
+                        include_revisions: bool = False) -> str:
     """Fetch a single elabFTW item type by its numeric ID. Returns the full item type record including
-    body, metadata and steps. Use list_item_types to discover item types. Always safe to call; never
-    writes anything."""
-    return as_json(await _get_entity("items_types", id))
+    body, metadata and, with include_steps, its default steps. Use list_item_types to discover item
+    types. Always safe to call; never writes anything."""
+    return as_json(await _get_entity("items_types", id, include_steps=include_steps,
+                                     include_revisions=include_revisions))
 
 
 async def _team_catalogue(endpoint: str, team_id: Any) -> str:

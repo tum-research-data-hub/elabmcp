@@ -29,10 +29,9 @@ class Features:
     write_update: bool = True
     allow_body_overwrite: bool = True
     write_steps: bool = True
-    inventory_tools: bool = True
-    write_inventory: bool = True
-    compounds_tools: bool = True
-    write_compounds: bool = True
+    # No inventory or compound tool exists in this port, so the old
+    # inventory_tools / compounds_tools / write_inventory / write_compounds flags
+    # are gone: they advertised capability the server does not have.
     low_level_tools: bool = False
     cache_ttl_seconds: int = 300
     bulk_links_max_pairs: int = 100
@@ -81,6 +80,9 @@ class Server:
     host: str = "127.0.0.1"
     port: int = 8081
     url_prefix: str = "/el"
+    # Which tools exist at all: readonly-minimal, readonly-expanded or hybrid.
+    # Empty means: derive from features.write_enabled (read-only -> expanded).
+    tool_profile: str = ""
 
 @dataclass
 class ElabFTW:
@@ -123,6 +125,8 @@ class Config:
 
     def apply_env(self) -> None:
         """Environment wins over the file — containers configure this way."""
+        if os.environ.get("ELABFTW_MCP_TOOL_PROFILE"):
+            self.server.tool_profile = os.environ["ELABFTW_MCP_TOOL_PROFILE"]
         if os.environ.get("ELABFTW_BASE_URL"):
             self.elabftw.base_url = os.environ["ELABFTW_BASE_URL"].rstrip("/")
         if os.environ.get("ELABFTW_API_KEY"):
@@ -152,6 +156,13 @@ class Config:
                 setattr(self.ai, attr, os.environ[env_name])
 
     # ---- helpers ------------------------------------------------------
+    def resolve_tool_profile(self) -> str:
+        """The configured profile name, derived from write mode when unset."""
+        from .profiles import normalize_profile
+
+        return normalize_profile(self.server.tool_profile,
+                                 write_enabled=self.features.write_enabled)
+
     def effective_write_flags(self, profile: str | None) -> dict[str, bool]:
         """Turn a stored profile ("r"/"h"/"f") into the effective write flags."""
         f = self.features
@@ -163,8 +174,6 @@ class Config:
             "write_create": f.write_create,
             "write_update": f.write_update,
             "write_steps": f.write_steps,
-            "write_inventory": f.write_inventory,
-            "write_compounds": f.write_compounds,
         }
         if profile == "r":
             return {k: False for k in base}

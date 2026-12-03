@@ -86,10 +86,29 @@ tools outside a token's scope are refused with `-32601`.
 
 `config.example.yml` → `config.yml` (path via `ELABFTW_MCP_CONFIG`). Everything can be
 overridden by environment variables: `ELABFTW_BASE_URL`, `ELABFTW_API_KEY`,
-`ELABFTW_MCP_AI_MODEL`, `ELABFTW_MCP_AI_KEY`, `ELABFTW_MCP_AI_BASE_URL`,
-`ELABFTW_MCP_RATE_LIMIT`, `MCP_JWT_SECRET`, `MCP_TOKEN_EXPIRY_DAYS`, `ELABFTW_MCP_AUDIT_LOG`.
+`ELABFTW_MCP_TOOL_PROFILE`, `ELABFTW_MCP_AI_MODEL`, `ELABFTW_MCP_AI_KEY`,
+`ELABFTW_MCP_AI_BASE_URL`, `ELABFTW_MCP_AUDIT_LOG`, `MCP_JWT_SECRET`,
+`MCP_TOKEN_EXPIRY_DAYS`.
+
+### Tool profiles
+
+`server.tool_profile` decides which tools exist at all. The tools outside the profile are
+removed from the server at start-up, so a client never sees them in `tools/list`:
+
+| Profile | Tools | Contents |
+|---|---|---|
+| `readonly-minimal` | 16 | orient + read records: connection info, capabilities, lookup, get/list experiments and items, catalogue, steps |
+| `readonly-expanded` | 22 | all read tools, including the link graph and the AI readers |
+| `hybrid` | 41 | reads plus the writes the feature flags allow |
+
+Unset means: derived from `features.write_enabled` — read-only deployments get
+`readonly-expanded`, write-enabled ones get `hybrid`, so an existing config keeps its
+behaviour. A read-only profile also forces `write_enabled`, `ai_review`, `tag_suggestions`,
+`metadata_suggestions` and `low_level_tools` off; the profile wins over the flags.
 
 ```yaml
+server:
+  tool_profile: readonly-minimal   # or readonly-expanded / hybrid
 features:
   write_enabled: true        # master switch for every write tool
   write_create: true         # create_experiment / create_item / …
@@ -98,6 +117,18 @@ features:
   ai_review: true            # review_experiment etc.
   cache_ttl_seconds: 300     # cache for team catalogues and /users/me
 ```
+
+### Response size
+
+`list_experiments` and `list_items` return compact summaries by default (21 of the 41 fields
+`GET /experiments` returns — id, title, category, status, owner, date, tags), which is about
+58% smaller than whole rows. Pass `fields=["id","title"]` to project exactly what you need,
+or `compact=False` for the untouched API rows.
+
+`get_experiment`, `get_item`, `get_experiment_template` and `get_item_type` return the record
+only. Related collections are opt-in flags — `include_comments`, `include_uploads`,
+`include_links`, `include_steps`, `include_revisions` — each one costs a further API request.
+Before, every fetch made six requests whether or not the caller wanted them.
 
 ## AI tools
 
@@ -111,11 +142,14 @@ answer with the upstream placeholder wording instead of failing — the response
 ```bash
 python tests/test_api_contract.py     # offline: request shapes vs. the OpenAPI spec
 python tests/test_tools_offline.py    # offline: all 41 tools against a stub eLabFTW
+python tests/test_profiles.py         # offline: profile names, feature overrides, projection
 python tests/test_transports.py       # offline: stdio + stateless HTTP, real MCP client
+python tests/test_profile_http.py     # offline: tools/list per profile over real HTTP
 python tests/test_ai_tools.py         # offline: AI tools vs. a local LLM stub (no quota spent)
 python tests/test_ai_tools.py --live  # live instance + local LLM stub
 python tests/test_live_tools.py       # live: all 41 tools against a real instance
 python tests/test_proxy_live.py       # live: register flow, scope, protocol eras
+python tests/measure_projection.py    # live: what compact/fields/flags actually save
 ```
 
 For a running deployment there are two checks that need nothing but a URL:

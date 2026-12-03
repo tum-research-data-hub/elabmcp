@@ -151,9 +151,31 @@ async def main() -> int:
     await expect("list_item_types", read.list_item_types, arguments={"limit": 3},
                  check=lambda p: ("results" in p, f"{len(p.get('results', []))} types"))
     await expect("get_experiment", read.get_experiment, arguments={"id": exp_id},
-                 check=lambda p: (p.get("experiment", {}).get("id") == exp_id, "enriched payload"))
+                 check=lambda p: (p.get("experiment", {}).get("id") == exp_id
+                                  and "comments" not in p,
+                                  "record only, related collections opt-in"))
     await expect("get_item", read.get_item, arguments={"id": item_id},
-                 check=lambda p: (p.get("item", {}).get("id") == item_id, "enriched payload"))
+                 check=lambda p: (p.get("item", {}).get("id") == item_id
+                                  and "uploads" not in p,
+                                  "record only, related collections opt-in"))
+    await expect("get_experiment (include_flags)", read.get_experiment,
+                 arguments={"id": exp_id, "include_comments": True, "include_steps": True,
+                            "include_uploads": True, "include_links": True,
+                            "include_revisions": True},
+                 check=lambda p: (all(k in p for k in ("comments", "steps", "uploads",
+                                                       "links", "revisions")),
+                                  f"keys {sorted(k for k in p if k not in ('experiment',))}"))
+    await expect("list_experiments (compact)", read.list_experiments,
+                 arguments={"limit": 3},
+                 check=lambda p: (bool(p.get("results")) and
+                                  all("body" not in r for r in p["results"]) and
+                                  len(p["results"][0]) == 26,
+                                  f"{len(p['results'][0]) if p.get('results') else 0} fields per row"))
+    await expect("list_experiments (fields)", read.list_experiments,
+                 arguments={"limit": 3, "fields": ["id", "title"]},
+                 check=lambda p: (bool(p.get("results")) and
+                                  all(set(r) <= {"id", "title"} for r in p["results"]),
+                                  f"projected to {sorted(p['results'][0]) if p.get('results') else []}"))
 
     templates = parse(await read.list_experiment_templates(limit=1))["results"]
     if templates:

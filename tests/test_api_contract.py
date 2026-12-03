@@ -19,11 +19,15 @@ import sys
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+# Newest bundled copy first: the live instance runs 6.1.1, and a spec older than
+# the server would call a valid request invalid.
 SPEC_CANDIDATES = [
     os.environ.get("ELABFTW_OPENAPI", ""),
+    str(ROOT / "reference" / "openapi-v2-6.1.1.yaml"),
     str(ROOT / "reference" / "openapi-v2-6.0.2.yaml"),
 ]
-SPEC_URL = "https://raw.githubusercontent.com/elabftw/elabftw/6.0.2/apidoc/v2/openapi.yaml"
+# Fallback for a fresh clone: the version the deployment runs.
+SPEC_URL = "https://raw.githubusercontent.com/elabftw/elabftw/6.1.1/apidoc/v2/openapi.yaml"
 
 # Parameters the running API accepts although the spec does not declare them
 # (verified against a live instance; see README "documented differences").

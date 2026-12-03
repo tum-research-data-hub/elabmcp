@@ -5,6 +5,9 @@ server:
   host: "127.0.0.1"
   port: 8081
   url_prefix: "/el"
+  # Which tools exist at all: "readonly-minimal" (16), "readonly-expanded" (22)
+  # or "hybrid" (41). Empty means: derived from features.write_enabled.
+  tool_profile: ""
 
 elabftw:
   # Only used in stdio/local mode; hosted mode takes instance URL and key from the
@@ -27,10 +30,6 @@ features:
   write_update: true
   allow_body_overwrite: true
   write_steps: true
-  inventory_tools: true
-  write_inventory: true
-  compounds_tools: true
-  write_compounds: true
   low_level_tools: false
   cache_ttl_seconds: 300
   bulk_links_max_pairs: 100
