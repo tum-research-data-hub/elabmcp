@@ -6,9 +6,16 @@ meaning.
 """
 from __future__ import annotations
 
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable, Literal, Sequence
 
 from .errors import ElabFTWError
+
+OrderField = Literal["cat", "comment", "customid", "date", "id", "lastchange", "rating", "status", "title", "user"]
+SortDirection = Literal["asc", "desc"]
+BodyMode = Literal["append", "overwrite"]
+MetadataMode = Literal["merge", "overwrite"]
+AmbiguityMode = Literal["return_candidates", "error"]
+LinkDirection = Literal["both", "outgoing", "incoming"]
 
 ORDER_FIELDS = ("cat", "comment", "customid", "date", "id", "lastchange", "rating", "status", "title", "user")
 SCOPE_ALIASES = {"me": 1, "self": 1, "team": 2, "all": 3, "everything": 3}

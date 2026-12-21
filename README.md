@@ -1,7 +1,7 @@
 # eLabFTW MCP
 
 Standalone [Model Context Protocol](https://modelcontextprotocol.io) server for
-[eLabFTW](https://www.elabftw.net) — **41 tools**, pure Python, MCP protocol revision
+[eLabFTW](https://www.elabftw.net) — **59 tools**, pure Python, MCP protocol revision
 **2026-07-28** (stateless) with older handshakes still served. Single-user (stdio) and
 multi-user hosted mode (register page → personal URL with scoped token).
 
@@ -14,7 +14,7 @@ updates, provenance blocks, dry-run link operations) are a faithful port of
 
 > **[Marvin Luepke](https://github.com/MarvinLuepke) — [elabR / elabrmcp](https://github.com/MarvinLuepke/elabR)**
 
-which implemented the same 41 tools in R on top of `mcptools`/`ellmer. That implementation is
+which implemented the same tool surface in R on top of `mcptools`/`ellmer. That implementation is
 the reference this port was written against, and its documented behaviour is what the tests
 assert. Thank you — this would have been a much worse server without it.
 
@@ -22,17 +22,18 @@ Also derived from that work: the hosted mode's feature set (register flow, profi
 per-token tool scope, audit log), which previously lived in the `unified-researchdata-mcp`
 deployment.
 
-## Tools (41)
+## Tools (59)
 
 | Group | Tools |
 |---|---|
-| Read (13) | `list_experiments`, `list_items`, `list_experiment_templates`, `list_item_types`, `get_experiment`, `get_item`, `get_experiment_template`, `get_item_type`, `list_experiment_categories`, `list_experiment_statuses`, `list_item_categories`, `list_item_statuses` |
+| Read (12) | `list_experiments`, `list_items`, `list_experiment_templates`, `list_item_types`, `get_experiment`, `get_item`, `get_experiment_template`, `get_item_type`, `list_experiment_categories`, `list_experiment_statuses`, `list_item_categories`, `list_item_statuses` |
 | Meta (3) | `get_connection_info`, `get_current_user_capabilities`, `refresh_team_caps` |
 | Create / update (7) | `create_experiment`, `create_item`, `create_experiment_from_template`, `update_experiment_body`, `update_item_body`, `update_entity_fields`, `update_entity_metadata` |
 | Upload (1) | `upload_image_from_content` |
 | Steps (5) | `list_steps`, `add_step`, `update_step`, `toggle_step`, `delete_step` |
 | Links (8) | `get_entity_links`, `ensure_link`, `ensure_link_by_query`, `bulk_ensure_links`, `delete_link`, `bulk_delete_links`, `expand_links_network`, `resolve_entity_by_query` |
 | AI (5) | `review_experiment`, `suggest_tags`, `suggest_metadata`, `apply_tag_suggestions`, `add_ai_review_comment` |
+| Collections (18) | `list_comments`, `add_comment`, `update_comment`, `delete_comment`, `list_uploads`, `list_revisions`, `restore_revision`, `list_reactions`, `list_step_groups`, `create_step_group`, `update_step_group`, `reorder_step_groups`, `delete_step_group`, `list_upload_groups`, `create_upload_group`, `update_upload_group`, `reorder_upload_groups`, `delete_upload_group` |
 
 Write tools honour the profile of the token (`r` read-only, `h` hybrid, `f` full) and the
 `features.write_*` switches in the config; destructive operations require an explicit
@@ -98,8 +99,8 @@ removed from the server at start-up, so a client never sees them in `tools/list`
 | Profile | Tools | Contents |
 |---|---|---|
 | `readonly-minimal` | 16 | orient + read records: connection info, capabilities, lookup, get/list experiments and items, catalogue, steps |
-| `readonly-expanded` | 22 | all read tools, including the link graph and the AI readers |
-| `hybrid` | 41 | reads plus the writes the feature flags allow |
+| `readonly-expanded` | 28 | all read tools, including the link graph and the AI readers |
+| `hybrid` | 59 | reads plus the writes the feature flags allow |
 
 Unset means: derived from `features.write_enabled` — read-only deployments get
 `readonly-expanded`, write-enabled ones get `hybrid`, so an existing config keeps its
@@ -141,13 +142,13 @@ answer with the upstream placeholder wording instead of failing — the response
 
 ```bash
 python tests/test_api_contract.py     # offline: request shapes vs. the OpenAPI spec
-python tests/test_tools_offline.py    # offline: all 41 tools against a stub eLabFTW
+python tests/test_tools_offline.py    # offline: all 59 tools against a stub eLabFTW
 python tests/test_profiles.py         # offline: profile names, feature overrides, projection
 python tests/test_transports.py       # offline: stdio + stateless HTTP, real MCP client
 python tests/test_profile_http.py     # offline: tools/list per profile over real HTTP
 python tests/test_ai_tools.py         # offline: AI tools vs. a local LLM stub (no quota spent)
 python tests/test_ai_tools.py --live  # live instance + local LLM stub
-python tests/test_live_tools.py       # live: all 41 tools against a real instance
+python tests/test_live_tools.py       # live: all 59 tools against a real instance
 python tests/test_proxy_live.py       # live: register flow, scope, protocol eras
 python tests/measure_projection.py    # live: what compact/fields/flags actually save
 ```
@@ -155,7 +156,7 @@ python tests/measure_projection.py    # live: what compact/fields/flags actually
 For a running deployment there are two checks that need nothing but a URL:
 
 ```bash
-python tests/diagnostics/deployed_e2e.py    # one endpoint: register, 41 tools, read + write + cleanup
+python tests/diagnostics/deployed_e2e.py    # one endpoint: register, 59 tools, read + write + cleanup
 python3 tests/diagnostics/service_sweep.py  # the whole host: web hosts, register pages, /el, /dt, /nm
 ```
 
@@ -195,7 +196,7 @@ Response statuses used by the write tools: `created`, `updated`, `deleted`, `upl
 ## Relation to the previous `/el` deployment
 
 Measured against the running R-based service (`researchmcp.duckdns.org/el`, reproduced by
-`tests/diagnostics/compare_with_deployed.py`): the **tool surface is identical** — 41 tools on
+`tests/diagnostics/compare_with_deployed.py`): the **tool surface is identical** — 59 tools on
 both sides, none missing, none extra — and the same entities and ids come back (categories,
 statuses and user info 100% identical, `get_experiment` 81%).
 

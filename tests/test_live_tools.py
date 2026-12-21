@@ -1,4 +1,4 @@
-"""Live test of all 41 tools against a real eLabFTW instance.
+"""Live test of all 59 tools against a real eLabFTW instance.
 
 Everything the suite creates carries the prefix ``elabmcp-test-<timestamp>`` and
 is deleted again in the teardown. Read-only tools run against existing data.

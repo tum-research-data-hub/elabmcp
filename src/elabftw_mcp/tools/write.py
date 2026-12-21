@@ -17,7 +17,9 @@ from ..instance import mcp
 from ..policy import require
 from ..provenance import compose_updated_body, coerce_content_type, merge_metadata_provenance
 from ..responses import as_json, match_tags, normalize_tags
-from ..validation import one_of, require as require_condition, validate_string_array
+from ..validation import (
+    BodyMode, MetadataMode, one_of, require as require_condition, validate_string_array,
+)
 from ._common import client, team_caps
 
 IMAGE_MIME_BY_EXT = {
@@ -220,7 +222,7 @@ async def _update_body(entity_type: str, entity_id: Any, text: str, mode: str,
 
 
 @mcp.tool()
-async def update_experiment_body(id: int, text: str, mode: str = "append",
+async def update_experiment_body(id: int, text: str, mode: BodyMode = "append",
                                  confirm_overwrite: bool = False,
                                  trace_id: Optional[str] = None) -> str:
     """Update the body of an existing eLabFTW experiment. WRITE OPERATION — requires the update write
@@ -232,7 +234,7 @@ async def update_experiment_body(id: int, text: str, mode: str = "append",
 
 
 @mcp.tool()
-async def update_item_body(id: int, text: str, mode: str = "append",
+async def update_item_body(id: int, text: str, mode: BodyMode = "append",
                            confirm_overwrite: bool = False,
                            trace_id: Optional[str] = None) -> str:
     """Update the body of an existing eLabFTW database item. WRITE OPERATION — requires the update
@@ -278,7 +280,7 @@ def _build_extra_fields(fields: Any) -> dict[str, Any]:
 
 @mcp.tool()
 async def update_entity_metadata(entity_type: str, id: int, fields: str,
-                                 groups: Optional[str] = None, mode: str = "merge",
+                                 groups: Optional[str] = None, mode: MetadataMode = "merge",
                                  trace_id: Optional[str] = None) -> str:
     """Update the metadata (custom fields) of an eLabFTW experiment, item, experiment template or
     item type. WRITE OPERATION — requires the update write scope. 'fields' is a JSON string with an

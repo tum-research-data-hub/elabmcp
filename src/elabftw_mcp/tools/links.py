@@ -17,8 +17,8 @@ from ..instance import mcp
 from ..policy import require
 from ..responses import as_json, compact_entity
 from ..validation import (
-    clamp_limit, normalize_ids_to_csv, normalize_offset, normalize_query, normalize_scope,
-    normalize_state, validate_string_array,
+    AmbiguityMode, LinkDirection, clamp_limit, normalize_ids_to_csv, normalize_offset,
+    normalize_query, normalize_scope, normalize_state, validate_string_array,
 )
 from ._common import client
 
@@ -354,7 +354,7 @@ async def ensure_link_by_query(from_type: str, from_id: int, to_type: str,
                                status_ids: Optional[list[int]] = None,
                                owner_ids: Optional[list[int]] = None,
                                tags: Optional[list[str]] = None, dry_run: bool = True,
-                               on_ambiguous: str = "return_candidates",
+                               on_ambiguous: AmbiguityMode = "return_candidates",
                                trace_id: Optional[str] = None) -> str:
     """Resolve the target entity by query and then link it idempotently. Query resolution works for
     experiments and items only. WRITE OPERATION when dry_run=false — requires the link write scope.
@@ -410,7 +410,7 @@ def _json_list(value: Any, param: str) -> list[Any] | None:
 
 @mcp.tool()
 async def expand_links_network(root_type: str, root_id: int, max_depth: Optional[int] = None,
-                               direction: str = "both", max_nodes: Optional[int] = None,
+                               direction: LinkDirection = "both", max_nodes: Optional[int] = None,
                                max_edges: Optional[int] = None, max_per_node: Optional[int] = None,
                                allowed_types: Optional[str] = None, category_ids: Optional[str] = None,
                                status_ids: Optional[str] = None, title_regex: Optional[str] = None,

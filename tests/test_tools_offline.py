@@ -75,7 +75,7 @@ async def run(base_url: str) -> None:
     set_config(config)
     set_credentials(base_url, "stub-key", "f", None)
 
-    from elabftw_mcp.tools import ai_tools, links, read, steps, write
+    from elabftw_mcp.tools import ai_tools, collections, links, read, steps, write
 
     # seed a template (with a step) so the template tools have something to work with
     api = httpx.Client(base_url=f"{base_url}/api/v2", headers={"Authorization": "stub-key"}, timeout=20)
@@ -197,6 +197,59 @@ async def run(base_url: str) -> None:
     comment = parsed("add_ai_review_comment", await ai_tools.add_ai_review_comment(
         entity_type="experiments", id=exp_id, comment="offline comment", trace_id="trace-test"))
     check("add_ai_review_comment", bool(comment.get("trace_id")), f"status {comment.get('status')}")
+
+    print("\n-- collections (6.1) --")
+    added = parsed("add_comment", await collections.add_comment(
+        entity_type="experiments", id=exp_id, comment="offline collection comment"))
+    cid = added.get("comment_id")
+    check("add_comment", added.get("status") == "created" and cid, f"comment {cid}")
+    listed_c = parsed("list_comments", await collections.list_comments(entity_type="experiments", id=exp_id))
+    check("list_comments", listed_c.get("count", 0) >= 1, f"{listed_c.get('count')} comments")
+    editable = parsed("update_comment", await collections.update_comment(
+        entity_type="experiments", id=exp_id, comment_id=cid, comment="edited comment"))
+    check("update_comment", editable.get("status") == "updated")
+    removed_c = parsed("delete_comment", await collections.delete_comment(
+        entity_type="experiments", id=exp_id, comment_id=cid))
+    check("delete_comment", removed_c.get("status") == "deleted")
+    listed_u = parsed("list_uploads", await collections.list_uploads(entity_type="experiments", id=exp_id))
+    check("list_uploads", listed_u.get("count", 0) >= 1, f"{listed_u.get('count')} uploads")
+    revisions = parsed("list_revisions", await collections.list_revisions(entity_type="experiments", id=exp_id))
+    check("list_revisions", revisions.get("count", 0) >= 1, f"{revisions.get('count')} revisions")
+    restored = parsed("restore_revision", await collections.restore_revision(
+        entity_type="experiments", id=exp_id, revision_id=5001))
+    check("restore_revision", restored.get("status") == "restored")
+    groups = parsed("list_reactions", await collections.list_reactions(entity_type="experiments", id=exp_id))
+    check("list_reactions", "count" in groups, f"{groups.get('count')} reactions")
+    sg = parsed("create_step_group", await collections.create_step_group(
+        entity_type="experiments", id=exp_id, title="Sample prep"))
+    gid = sg.get("group_id")
+    check("create_step_group", sg.get("status") == "created" and gid, f"group {gid}")
+    sg_upd = parsed("update_step_group", await collections.update_step_group(
+        entity_type="experiments", id=exp_id, group_id=gid, title="Prep v2"))
+    check("update_step_group", sg_upd.get("status") == "updated")
+    sg_list = parsed("list_step_groups", await collections.list_step_groups(entity_type="experiments", id=exp_id))
+    check("list_step_groups", sg_list.get("count", 0) >= 1, f"{sg_list.get('count')} step groups")
+    sg_re = parsed("reorder_step_groups", await collections.reorder_step_groups(
+        entity_type="experiments", id=exp_id, ordering=[gid]))
+    check("reorder_step_groups", sg_re.get("status") == "reordered")
+    sg_del = parsed("delete_step_group", await collections.delete_step_group(
+        entity_type="experiments", id=exp_id, group_id=gid))
+    check("delete_step_group", sg_del.get("status") == "deleted")
+    ug = parsed("create_upload_group", await collections.create_upload_group(
+        entity_type="experiments", id=exp_id, title="Attachment group"))
+    ugid = ug.get("group_id")
+    check("create_upload_group", ug.get("status") == "created" and ugid, f"group {ugid}")
+    ug_upd = parsed("update_upload_group", await collections.update_upload_group(
+        entity_type="experiments", id=exp_id, group_id=ugid, title="Attachments v2"))
+    check("update_upload_group", ug_upd.get("status") == "updated")
+    ug_list = parsed("list_upload_groups", await collections.list_upload_groups(entity_type="experiments", id=exp_id))
+    check("list_upload_groups", ug_list.get("count", 0) >= 1, f"{ug_list.get('count')} upload groups")
+    ug_re = parsed("reorder_upload_groups", await collections.reorder_upload_groups(
+        entity_type="experiments", id=exp_id, ordering=[ugid]))
+    check("reorder_upload_groups", ug_re.get("status") == "reordered")
+    ug_del = parsed("delete_upload_group", await collections.delete_upload_group(
+        entity_type="experiments", id=exp_id, group_id=ugid))
+    check("delete_upload_group", ug_del.get("status") == "deleted")
 
     print("\n-- get by id --")
     check("get_experiment", parsed("get_experiment", await read.get_experiment(id=exp_id)).get("experiment", {}).get("id") == exp_id)

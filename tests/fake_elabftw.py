@@ -24,6 +24,10 @@ TAGS: dict[tuple[str, int], list[str]] = {}
 COMMENTS: dict[tuple[str, int], dict[int, str]] = {}
 UPLOADS: dict[tuple[str, int], dict[int, dict[str, Any]]] = {}
 LINKS: dict[tuple[str, int], set[tuple[str, int]]] = {}
+STEP_GROUPS: dict[tuple[str, int], dict[int, dict[str, Any]]] = {}
+UPLOAD_GROUPS: dict[tuple[str, int], dict[int, dict[str, Any]]] = {}
+REVISIONS: dict[tuple[str, int], dict[int, dict[str, Any]]] = {}
+REACTIONS: dict[tuple[str, int], list[dict[str, Any]]] = {}
 IDS = itertools.count(1000)
 CATEGORIES = {"experiments_categories": [{"id": 1, "title": "General"}, {"id": 2, "title": "Chemistry"}],
               "experiments_status": [{"id": 1, "title": "Running"}, {"id": 2, "title": "Done"}],
@@ -237,6 +241,17 @@ def app() -> FastAPI:
             COMMENTS.setdefault((etype, eid), {})[cid] = str(body.get("comment", ""))
             return Response(status_code=201, headers={"Location": f"/api/v2/{etype}/{eid}/comments/{cid}"})
 
+        @app.patch(f"/api/v2/{etype}/{{eid}}/comments/{{cid}}")
+        async def patch_comment(request: Request, eid: int, cid: int, etype: str = etype) -> Response:
+            body = await request.json()
+            COMMENTS.setdefault((etype, eid), {})[cid] = str(body.get("comment", COMMENTS.get((etype, eid), {}).get(cid, "")))
+            return Response(status_code=200)
+
+        @app.delete(f"/api/v2/{etype}/{{eid}}/comments/{{cid}}")
+        async def delete_comment(eid: int, cid: int, etype: str = etype) -> Response:
+            COMMENTS.get((etype, eid), {}).pop(cid, None)
+            return Response(status_code=204)
+
         # links
         for segment, target_type in LINK_SEGMENTS.items():
             @app.get(f"/api/v2/{etype}/{{eid}}/{segment}")
@@ -273,6 +288,66 @@ def app() -> FastAPI:
                 "id": uid, "real_name": getattr(item, "filename", "upload.bin"),
                 "long_name": f"{uid}.bin", "filesize": size, "comment": form.get("comment")}
             return Response(status_code=201, headers={"Location": f"/api/v2/{etype}/{eid}/uploads/{uid}"})
+
+    # ── 6.1 collections: revisions, groups, reactions (any entity type) ──────
+    def _group_store(kind: str) -> dict[tuple[str, int], dict[int, dict[str, Any]]]:
+        return STEP_GROUPS if kind == "step" else UPLOAD_GROUPS
+
+    for _kind, _segment in (("step", "step_groups"), ("upload", "upload_groups")):
+        @app.get(f"/api/v2/{{etype}}/{{eid}}/{_segment}")
+        async def list_groups(etype: str, eid: int, _kind: str = _kind) -> Any:
+            return list(_group_store(_kind).get((etype, eid), {}).values())
+
+        @app.post(f"/api/v2/{{etype}}/{{eid}}/{_segment}", status_code=201)
+        async def create_group(request: Request, etype: str, eid: int, _kind: str = _kind) -> Response:
+            body = await request.json()
+            gid = next_id()
+            _group_store(_kind).setdefault((etype, eid), {})[gid] = {
+                "id": gid, "title": body.get("title"), "ordering": len(_group_store(_kind).get((etype, eid), {})) + 1}
+            return Response(status_code=201,
+                            headers={"Location": f"/api/v2/{etype}/{eid}/{_segment}/{gid}"})
+
+        @app.patch(f"/api/v2/{{etype}}/{{eid}}/{_segment}")
+        async def reorder_groups(request: Request, etype: str, eid: int, _kind: str = _kind) -> Response:
+            body = await request.json()
+            groups = _group_store(_kind).setdefault((etype, eid), {})
+            for position, gid in enumerate(body.get("ordering") or [], start=1):
+                if int(gid) in groups:
+                    groups[int(gid)]["ordering"] = position
+            return Response(status_code=200)
+
+        @app.patch(f"/api/v2/{{etype}}/{{eid}}/{_segment}/{{gid}}")
+        async def rename_group(request: Request, etype: str, eid: int, gid: int,
+                               _kind: str = _kind) -> Any:
+            group = _group_store(_kind).get((etype, eid), {}).get(gid)
+            if group is None:
+                return JSONResponse({"code": 400, "message": "group not found"}, status_code=404)
+            group["title"] = (await request.json()).get("title", group.get("title"))
+            return Response(status_code=200)
+
+        @app.delete(f"/api/v2/{{etype}}/{{eid}}/{_segment}/{{gid}}")
+        async def delete_group(etype: str, eid: int, gid: int, _kind: str = _kind) -> Response:
+            _group_store(_kind).get((etype, eid), {}).pop(gid, None)
+            return Response(status_code=204)
+
+    @app.get("/api/v2/{etype}/{eid}/revisions")
+    async def list_revisions(etype: str, eid: int) -> Any:
+        if eid not in STATE.get(etype, {}):
+            return JSONResponse({"code": 400, "message": "id not found"}, status_code=404)
+        stored = REVISIONS.get((etype, eid), {})
+        if stored:
+            return list(stored.values())
+        return [{"id": 5001, "body": "restored revision 5001", "created_at": "2026-01-01"}]
+
+    @app.patch("/api/v2/{etype}/{eid}/revisions/{rid}")
+    async def patch_revision(request: Request, etype: str, eid: int, rid: int) -> Response:
+        if (await request.json()).get("action") == "replace" and eid in STATE.get(etype, {}):
+            STATE[etype][eid]["body"] = f"restored revision {rid}"
+        return Response(status_code=200)
+
+    @app.get("/api/v2/{etype}/{eid}/reactions")
+    async def list_reactions(etype: str, eid: int) -> Any:
+        return list(REACTIONS.get((etype, eid), []))
 
     @app.get("/api/v2/{etype}/{eid}/records")
     async def records(etype: str, eid: int) -> Any:

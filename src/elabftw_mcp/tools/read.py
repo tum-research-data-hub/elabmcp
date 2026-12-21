@@ -14,8 +14,9 @@ from ..responses import (
     normalize_fields, normalize_tags, step_summary, upload_summary,
 )
 from ..validation import (
-    clamp_limit, normalize_ids_to_csv, normalize_offset, normalize_order, normalize_query,
-    normalize_scope, normalize_sort, normalize_state, validate_string_array,
+    OrderField, SortDirection, clamp_limit, normalize_ids_to_csv, normalize_offset,
+    normalize_order, normalize_query, normalize_scope, normalize_sort, normalize_state,
+    validate_string_array,
 )
 from ._common import client, resolve_team_id, safe_fetch, team_caps
 
@@ -136,7 +137,7 @@ async def list_experiments(q: Optional[str] = None, limit: int = 25, offset: int
                            status_ids: Optional[list[int]] = None,
                            owner_ids: Optional[list[int]] = None, tags: Optional[list[str]] = None,
                            scope: Optional[str] = None, state: Optional[str] = None,
-                           order: Optional[str] = None, sort: Optional[str] = None,
+                           order: Optional[OrderField] = None, sort: Optional[SortDirection] = None,
                            extra_fields: Optional[list[str]] = None,
                            compact: bool = True, fields: Optional[list[str]] = None) -> str:
     """Search or list elabFTW experiments. Returns a structured response with paging metadata,
@@ -158,7 +159,7 @@ async def list_items(q: Optional[str] = None, limit: int = 25, offset: int = 0,
                      status_ids: Optional[list[int]] = None,
                      owner_ids: Optional[list[int]] = None, tags: Optional[list[str]] = None,
                      scope: Optional[str] = None, state: Optional[str] = None,
-                     order: Optional[str] = None, sort: Optional[str] = None,
+                     order: Optional[OrderField] = None, sort: Optional[SortDirection] = None,
                      extra_fields: Optional[list[str]] = None,
                      compact: bool = True, fields: Optional[list[str]] = None) -> str:
     """Search or list elabFTW database items (resources). Returns a structured response with paging
@@ -193,7 +194,8 @@ async def _list_templates(entity_type: str, *, limit=25, offset=0, q=None, tags=
 @mcp.tool()
 async def list_experiment_templates(limit: int = 25, offset: int = 0, q: Optional[str] = None,
                                     tags: Optional[list[str]] = None, state: Optional[str] = None,
-                                    order: Optional[str] = None, sort: Optional[str] = None) -> str:
+                                    order: Optional[OrderField] = None,
+                                    sort: Optional[SortDirection] = None) -> str:
     """List elabFTW experiment templates (/experiments_templates). Returns a structured response with
     paging metadata and result records. Templates are reusable pre-filled starting points for new
     experiments and are DIFFERENT from item types (use list_item_types for those). Use
@@ -206,7 +208,8 @@ async def list_experiment_templates(limit: int = 25, offset: int = 0, q: Optiona
 @mcp.tool()
 async def list_item_types(limit: int = 25, offset: int = 0, q: Optional[str] = None,
                           tags: Optional[list[str]] = None, state: Optional[str] = None,
-                          order: Optional[str] = None, sort: Optional[str] = None) -> str:
+                          order: Optional[OrderField] = None,
+                          sort: Optional[SortDirection] = None) -> str:
     """List elabFTW item types (/items_types), also called resource categories. They define the
     category structure and default content for database items and are DIFFERENT from experiment
     templates (use list_experiment_templates). Use get_item_type for a single one. Always safe to

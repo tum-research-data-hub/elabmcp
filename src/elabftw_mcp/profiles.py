@@ -41,6 +41,12 @@ READ_TOOLS: tuple[str, ...] = (
     "review_experiment",
     "suggest_tags",
     "suggest_metadata",
+    "list_comments",
+    "list_uploads",
+    "list_revisions",
+    "list_step_groups",
+    "list_upload_groups",
+    "list_reactions",
 )
 
 # Hybrid writes: annotations only — a comment, tags, metadata values. Reversible
@@ -49,6 +55,9 @@ HYBRID_WRITE_TOOLS: tuple[str, ...] = (
     "apply_tag_suggestions",
     "add_ai_review_comment",
     "update_entity_metadata",
+    "add_comment",
+    "update_comment",
+    "delete_comment",
 )
 
 # Full writes: create, overwrite, delete, relink.
@@ -69,6 +78,15 @@ FULL_WRITE_TOOLS: tuple[str, ...] = (
     "bulk_ensure_links",
     "delete_link",
     "bulk_delete_links",
+    "restore_revision",
+    "create_step_group",
+    "update_step_group",
+    "reorder_step_groups",
+    "delete_step_group",
+    "create_upload_group",
+    "update_upload_group",
+    "reorder_upload_groups",
+    "delete_upload_group",
 )
 
 ALL_TOOLS: tuple[str, ...] = READ_TOOLS + HYBRID_WRITE_TOOLS + FULL_WRITE_TOOLS
