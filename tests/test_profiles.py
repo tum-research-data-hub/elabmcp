@@ -118,6 +118,26 @@ def main() -> int:
     env_plain = build_list_response(rows, limit=25, offset=0)
     check("no profile argument keeps old behaviour", env_plain["results"] == rows)
 
+
+    print("\n-- response shaping and the global cap --")
+    from elabftw_mcp.responses import as_json, html_to_markdown, html_to_text, truncate_chars
+    check("html_to_text strips tags and marks images",
+          html_to_text("<p>Hello <b>world</b><img src=x></p>") == "Hello world [image]",
+          repr(html_to_text("<p>Hello <b>world</b><img src=x></p>")))
+    md = html_to_markdown("<h1>Title</h1><p><a href='https://x'>link</a> <b>bold</b></p>")
+    check("html_to_markdown keeps structure",
+          "# Title" in md and "[link](https://x)" in md and "**bold**" in md, repr(md))
+    check("truncate_chars marks the cut",
+          truncate_chars("abcdef", 3) == "abc… [truncated: 6 chars total]")
+    from elabftw_mcp.config import Config, Server, set_config
+    set_config(Config(server=Server(max_response_chars=2000)))
+    big = as_json({"rows": [{"text": "x" * 400} for _ in range(20)]})
+    try:
+        big_obj = json.loads(big)
+    except ValueError:
+        big_obj = {}
+    check("global output cap truncates with a marker",
+          big_obj.get("truncated") is True and len(big) < 4000, f"{len(big)} chars")
     passed = sum(1 for _, ok, _ in RESULTS if ok)
     print(f"\n=== {passed} PASS / {len(RESULTS) - passed} FAIL (of {len(RESULTS)} checks) ===")
     return 0 if passed == len(RESULTS) else 1

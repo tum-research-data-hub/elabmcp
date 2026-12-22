@@ -25,6 +25,7 @@ READ_TOOLS: tuple[str, ...] = (
     "resolve_entity_by_query",
     "get_experiment",
     "list_experiments",
+    "summarize_period_context",
     "get_item",
     "list_items",
     "get_experiment_template",

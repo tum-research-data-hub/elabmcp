@@ -6,6 +6,7 @@ meaning.
 """
 from __future__ import annotations
 
+from datetime import date, datetime, time, timezone
 from typing import Any, Iterable, Literal, Sequence
 
 from .errors import ElabFTWError
@@ -16,6 +17,7 @@ BodyMode = Literal["append", "overwrite"]
 MetadataMode = Literal["merge", "overwrite"]
 AmbiguityMode = Literal["return_candidates", "error"]
 LinkDirection = Literal["both", "outgoing", "incoming"]
+BodyFormat = Literal["html", "text", "markdown"]
 
 ORDER_FIELDS = ("cat", "comment", "customid", "date", "id", "lastchange", "rating", "status", "title", "user")
 SCOPE_ALIASES = {"me": 1, "self": 1, "team": 2, "all": 3, "everything": 3}
@@ -136,3 +138,50 @@ def one_of(value: str, allowed: Sequence[str], param: str, *, default: str | Non
     if text not in allowed:
         raise ElabFTWError(f"'{param}' must be one of: {', '.join(allowed)} (got '{text}').")
     return text
+
+
+def parse_datetime_bound(value: Any, param: str = "date_from", *,
+                         end_of_day: bool = False) -> datetime | None:
+    """Parse an ISO 8601 date or datetime into an aware UTC datetime.
+
+    A bare date is midnight UTC (or the end of that day when ``end_of_day`` is
+    true, so ``date_to="2026-12-31"`` includes the whole day).
+    """
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    normalized = text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text
+    # "+00" without minutes is accepted by many ISO producers.
+    import re
+    m = re.match(r"^(.*[+-]\d{2})(\d{2})$", normalized)
+    if m:
+        normalized = f"{m.group(1)}:{m.group(2)}"
+    try:
+        if len(normalized) == 10 and "T" not in normalized and " " not in normalized:
+            day = date.fromisoformat(normalized)
+            t = time(23, 59, 59, 999999) if end_of_day else time(0, 0)
+            return datetime.combine(day, t, tzinfo=timezone.utc)
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise ElabFTWError(
+            f"'{param}' must be an ISO 8601 date or datetime, e.g. 2026-09-30 "
+            f"(got {value!r})."
+        ) from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def parse_row_datetime(value: Any) -> datetime | None:
+    """Best-effort parser for timestamps inside eLabFTW rows (no user error)."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return parse_datetime_bound(text)
+    except ElabFTWError:
+        return None

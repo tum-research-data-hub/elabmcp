@@ -76,7 +76,7 @@ class Storage:
 @dataclass
 class Server:
     name: str = "elabftw"
-    version: str = "0.1.2"
+    version: str = "0.2.0"
     host: str = "127.0.0.1"
     port: int = 8081
     url_prefix: str = "/el"
@@ -91,6 +91,9 @@ class Server:
     allowed_base_urls: list[str] = field(default_factory=list)
     # Allow loopback/private eLabFTW URLs in /register. Only for local tests.
     allow_private_base_urls: bool = False
+    # Cap on a single tool result in characters (~4 chars/token). Larger payloads
+    # are shortened field by field or truncated with an explicit marker.
+    max_response_chars: int = 32000
 
 @dataclass
 class ElabFTW:
@@ -149,6 +152,8 @@ class Config:
             self.storage.tmp_dir = os.environ.get("ELABFTW_MCP_TMP_DIR", self.storage.tmp_dir)
         if os.environ.get("ELABFTW_MCP_AUDIT_LOG"):
             self.audit.log_path = os.environ["ELABFTW_MCP_AUDIT_LOG"]
+        if os.environ.get("ELABFTW_MCP_MAX_RESPONSE_CHARS"):
+            self.server.max_response_chars = int(os.environ["ELABFTW_MCP_MAX_RESPONSE_CHARS"])
         if os.environ.get("ELABFTW_MCP_WRITE_ENABLED"):
             self.features.write_enabled = os.environ["ELABFTW_MCP_WRITE_ENABLED"].lower() in ("1", "true", "yes")
         if os.environ.get("ELABFTW_MCP_CACHE_TTL"):

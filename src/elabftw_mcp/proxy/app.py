@@ -29,7 +29,7 @@ from mcp.shared.exceptions import MCPError
 from ..config import Config, get_config, set_config
 from ..credentials import enabled_tools_var, set_credentials
 # Importing ..server (not ..instance) matters: it pulls in elabftw_mcp.tools,
-# which registers all 41 tools on the shared server instance.
+# which registers all 60 tools on the shared server instance.
 from ..server import build_http_app, mcp, transport_security_settings
 from . import register_ui
 from .jwt_token import decode_token, encode_token

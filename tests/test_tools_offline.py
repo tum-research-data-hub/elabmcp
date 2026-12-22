@@ -251,6 +251,45 @@ async def run(base_url: str) -> None:
         entity_type="experiments", id=exp_id, group_id=ugid))
     check("delete_upload_group", ug_del.get("status") == "deleted")
 
+
+    print("\n-- context window helpers --")
+    dated = parsed("list_experiments (date range)",
+                   await read.list_experiments(date_from="2026-01-01", date_to="2026-01-01"))
+    check("list_experiments date range", len(dated.get("results", [])) >= 1
+          and dated.get("filters_applied", {}).get("date_from") == "2026-01-01",
+          f"{len(dated.get('results', []))} rows")
+    future = parsed("list_experiments (future)",
+                    await read.list_experiments(date_from="2030-01-01"))
+    check("list_experiments future date empty", future.get("results") == [])
+    old_mod = parsed("list_experiments (modified_since)",
+                     await read.list_experiments(modified_since="2030-01-01"))
+    check("list_experiments modified_since empty", old_mod.get("results") == [])
+    excerpted = parsed("list_experiments (excerpt)",
+                       await read.list_experiments(q="offline", body_excerpt_chars=8))
+    check("list_experiments body excerpt", bool(excerpted.get("results"))
+          and all("body_excerpt" in r for r in excerpted.get("results", [])))
+    lean = parsed("get_experiment (lean)",
+                  await read.get_experiment(id=exp_id, body_format="text", max_body_chars=4))
+    lean_exp = lean.get("experiment", {})
+    check("get_experiment lean default",
+          "changelog" not in lean_exp and lean_exp.get("changelog_count", 0) >= 1
+          and "body_html" not in lean_exp and "uploads" not in lean_exp)
+    check("get_experiment body formatting",
+          isinstance(lean_exp.get("body"), str) and "truncated" in lean_exp.get("body", ""),
+          repr(lean_exp.get("body")))
+    with_log = parsed("get_experiment (changelog)",
+                      await read.get_experiment(id=exp_id, include_changelog=True))
+    check("get_experiment include_changelog", isinstance(
+        with_log.get("experiment", {}).get("changelog"), list))
+    digest = parsed("summarize_period_context",
+                    await read.summarize_period_context(date_from="2026-01-01",
+                                                        date_to="2026-12-31",
+                                                        max_chars_per_entry=120))
+    entry = (digest.get("entries") or [{}])[0]
+    check("summarize_period_context",
+          digest.get("count", 0) >= 1 and entry.get("id") is not None
+          and "title" in entry and "text_excerpt" in entry and "tags" in entry,
+          f"{digest.get('count')} entries")
     print("\n-- get by id --")
     check("get_experiment", parsed("get_experiment", await read.get_experiment(id=exp_id)).get("experiment", {}).get("id") == exp_id)
     check("get_item", parsed("get_item", await read.get_item(id=item_id)).get("item", {}).get("id") == item_id)

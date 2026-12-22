@@ -61,7 +61,7 @@ async def stdio_checks(base: str) -> None:
                                    env=env_for(base), cwd=str(ROOT))
     async with Client(params) as client:
         tools = (await client.list_tools()).tools
-        check(len(tools) == 59, f"stdio: 59 tools (got {len(tools)})")
+        check(len(tools) == 60, f"stdio: 60 tools (got {len(tools)})")
         result = await client.call_tool("list_experiment_categories", {})
         check('"results"' in result.content[0].text, "stdio: tool call returns real data",
               result.content[0].text[:60])
@@ -107,7 +107,7 @@ async def http_checks(base: str) -> None:
                               headers={"Content-Type": "application/json", "Mcp-Method": "tools/list",
                                        "MCP-Protocol-Version": "2026-07-28"}, timeout=30.0)
         body = response.json()
-        check(len(body["result"]["tools"]) == 59, f"http: stateless tools/list -> {len(body['result']['tools'])} tools")
+        check(len(body["result"]["tools"]) == 60, f"http: stateless tools/list -> {len(body['result']['tools'])} tools")
 
         legacy = httpx.post(url, json={"jsonrpc": "2.0", "id": 1, "method": "initialize",
                                        "params": {"protocolVersion": "2024-11-05", "capabilities": {},
@@ -119,7 +119,7 @@ async def http_checks(base: str) -> None:
 
         async with Client(url) as client:
             tools = (await client.list_tools()).tools
-            check(len(tools) == 59 and client.protocol_version == "2026-07-28",
+            check(len(tools) == 60 and client.protocol_version == "2026-07-28",
                   f"http: SDK client negotiates {client.protocol_version}, {len(tools)} tools")
             called = await client.call_tool("list_item_types", {})
             check("results" in called.content[0].text, "http: tool call through the SDK client")

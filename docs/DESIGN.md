@@ -15,7 +15,7 @@ src/elabftw_mcp/
   responses.py     list envelope, entity projections, always-valid JSON truncation
   ai.py            OpenAI-compatible LLM helper (placeholder fallback without a key)
   provenance.py    elabrmcp_provenance metadata block
-  tools/           41 tools: read, write, steps, links, ai_tools
+  tools/           60 tools: read, write, steps, links, ai_tools
   proxy/           hosted mode: FastAPI app, register UI, HMAC tokens, audit, scope
 ```
 

@@ -45,6 +45,8 @@ def entity_payload(etype: str, eid: int) -> dict[str, Any]:
     payload = dict(entity)
     payload.update({
         "id": eid,
+        "body_html": f"<p>{entity.get('body') or ''}</p>",
+        "changelog": [{"id": 1, "body": "created", "created_at": "2026-01-01T00:00:00+00:00"}],
         "metadata": json.dumps(entity.get("metadata") or {}),
         "tags": TAGS.get((etype, eid), []),
         "steps": list(STEPS.get((etype, eid), {}).values()),
@@ -74,6 +76,8 @@ def app() -> FastAPI:
             "state": 1,
             "userid": 194,
             "team": 29,
+            "date": body.get("date") or "2026-01-01",
+            "modified_at": body.get("modified_at") or "2026-01-01T00:00:00+00:00",
         }
         if body.get("tags"):
             TAGS[(etype, eid)] = [str(t) for t in body["tags"]]

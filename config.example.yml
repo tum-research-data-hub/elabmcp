@@ -1,18 +1,21 @@
 # Config for the local/hosted eLabFTW MCP server. Copy to config.yml and adjust.
 server:
   name: "elabftw"
-  version: "0.1.2"
+  version: "0.2.0"
   host: "127.0.0.1"
   port: 8081
   url_prefix: "/el"
-  # Which tools exist at all: "readonly-minimal" (16), "readonly-expanded" (22)
-  # or "hybrid" (41). Empty means: derived from features.write_enabled.
+  # Which tools exist at all: "readonly-minimal" (16), "readonly-expanded" (29)
+  # or "hybrid" (60). Empty means: derived from features.write_enabled.
   tool_profile: ""
   # Optional: pin the eLabFTW base URLs /register may hand out (scheme, host and
   # port are compared). Empty accepts any public eLabFTW instance.
   allowed_base_urls: []
   # Local tests only: permit loopback/private eLabFTW URLs in /register.
   allow_private_base_urls: false
+  # Cap on one tool result in characters (~4 chars per token). Larger outputs
+  # are shortened field by field or truncated with an explicit marker.
+  max_response_chars: 32000
 
 elabftw:
   # Only used in stdio/local mode; hosted mode takes instance URL and key from the

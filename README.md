@@ -1,7 +1,7 @@
 # eLabFTW MCP
 
 Standalone [Model Context Protocol](https://modelcontextprotocol.io) server for
-[eLabFTW](https://www.elabftw.net) — **59 tools**, pure Python, MCP protocol revision
+[eLabFTW](https://www.elabftw.net) — **60 tools**, pure Python, MCP protocol revision
 **2026-07-28** (stateless) with older handshakes still served. Single-user (stdio) and
 multi-user hosted mode (register page → personal URL with scoped token).
 
@@ -22,11 +22,11 @@ Also derived from that work: the hosted mode's feature set (register flow, profi
 per-token tool scope, audit log), which previously lived in the `unified-researchdata-mcp`
 deployment.
 
-## Tools (59)
+## Tools (60)
 
 | Group | Tools |
 |---|---|
-| Read (12) | `list_experiments`, `list_items`, `list_experiment_templates`, `list_item_types`, `get_experiment`, `get_item`, `get_experiment_template`, `get_item_type`, `list_experiment_categories`, `list_experiment_statuses`, `list_item_categories`, `list_item_statuses` |
+| Read (13) | `list_experiments`, `list_items`, `list_experiment_templates`, `list_item_types`, `get_experiment`, `get_item`, `get_experiment_template`, `get_item_type`, `list_experiment_categories`, `list_experiment_statuses`, `list_item_categories`, `list_item_statuses`, `summarize_period_context` |
 | Meta (3) | `get_connection_info`, `get_current_user_capabilities`, `refresh_team_caps` |
 | Create / update (7) | `create_experiment`, `create_item`, `create_experiment_from_template`, `update_experiment_body`, `update_item_body`, `update_entity_fields`, `update_entity_metadata` |
 | Upload (1) | `upload_image_from_content` |
@@ -89,7 +89,7 @@ tools outside a token's scope are refused with `-32601`.
 overridden by environment variables: `ELABFTW_BASE_URL`, `ELABFTW_API_KEY`,
 `ELABFTW_MCP_TOOL_PROFILE`, `ELABFTW_MCP_AI_MODEL`, `ELABFTW_MCP_AI_KEY`,
 `ELABFTW_MCP_AI_BASE_URL`, `ELABFTW_MCP_AUDIT_LOG`, `MCP_JWT_SECRET`,
-`MCP_TOKEN_EXPIRY_DAYS`.
+`MCP_TOKEN_EXPIRY_DAYS`, `ELABFTW_MCP_MAX_RESPONSE_CHARS`.
 
 ### Tool profiles
 
@@ -99,8 +99,8 @@ removed from the server at start-up, so a client never sees them in `tools/list`
 | Profile | Tools | Contents |
 |---|---|---|
 | `readonly-minimal` | 16 | orient + read records: connection info, capabilities, lookup, get/list experiments and items, catalogue, steps |
-| `readonly-expanded` | 28 | all read tools, including the link graph and the AI readers |
-| `hybrid` | 59 | reads plus the writes the feature flags allow |
+| `readonly-expanded` | 29 | all read tools, including the link graph and the AI readers |
+| `hybrid` | 60 | reads plus the writes the feature flags allow |
 
 Unset means: derived from `features.write_enabled` — read-only deployments get
 `readonly-expanded`, write-enabled ones get `hybrid`, so an existing config keeps its
@@ -129,7 +129,17 @@ or `compact=False` for the untouched API rows.
 `get_experiment`, `get_item`, `get_experiment_template` and `get_item_type` return the record
 only. Related collections are opt-in flags — `include_comments`, `include_uploads`,
 `include_links`, `include_steps`, `include_revisions` — each one costs a further API request.
-Before, every fetch made six requests whether or not the caller wanted them.
+Before, every fetch made six requests whether or not the caller wanted them. Changelog entries
+are summarized as `changelog_count` unless `include_changelog=True`; nested copies of
+collections and derived UI fields are dropped. `body_format` (`html`, `text`, `markdown`) and
+`max_body_chars` control the returned body.
+
+`list_experiments`/`list_items` accept `date_from`, `date_to` and `modified_since` (ISO 8601;
+filtered client-side over scanned pages because the API has no date parameters) and
+`body_excerpt_chars` for a plain-text excerpt per result. `summarize_period_context` returns a
+one-call digest (title, author, status, tags, truncated text) for a period. Every tool result is
+capped by `server.max_response_chars` (default 32000, env `ELABFTW_MCP_MAX_RESPONSE_CHARS`);
+oversized payloads are shortened or truncated with an explicit marker.
 
 ## AI tools
 
@@ -142,13 +152,13 @@ answer with the upstream placeholder wording instead of failing — the response
 
 ```bash
 python tests/test_api_contract.py     # offline: request shapes vs. the OpenAPI spec
-python tests/test_tools_offline.py    # offline: all 59 tools against a stub eLabFTW
+python tests/test_tools_offline.py    # offline: all 60 tools against a stub eLabFTW
 python tests/test_profiles.py         # offline: profile names, feature overrides, projection
 python tests/test_transports.py       # offline: stdio + stateless HTTP, real MCP client
 python tests/test_profile_http.py     # offline: tools/list per profile over real HTTP
 python tests/test_ai_tools.py         # offline: AI tools vs. a local LLM stub (no quota spent)
 python tests/test_ai_tools.py --live  # live instance + local LLM stub
-python tests/test_live_tools.py       # live: all 59 tools against a real instance
+python tests/test_live_tools.py       # live: all 60 tools against a real instance
 python tests/test_proxy_live.py       # live: register flow, scope, protocol eras
 python tests/measure_projection.py    # live: what compact/fields/flags actually save
 ```
@@ -156,7 +166,7 @@ python tests/measure_projection.py    # live: what compact/fields/flags actually
 For a running deployment there are two checks that need nothing but a URL:
 
 ```bash
-python tests/diagnostics/deployed_e2e.py    # one endpoint: register, 59 tools, read + write + cleanup
+python tests/diagnostics/deployed_e2e.py    # one endpoint: register, 60 tools, read + write + cleanup
 python3 tests/diagnostics/service_sweep.py  # the whole host: web hosts, register pages, /el, /dt, /nm
 ```
 
@@ -196,7 +206,7 @@ Response statuses used by the write tools: `created`, `updated`, `deleted`, `upl
 ## Relation to the previous `/el` deployment
 
 Measured against the running R-based service (`researchmcp.duckdns.org/el`, reproduced by
-`tests/diagnostics/compare_with_deployed.py`): the **tool surface is identical** — 59 tools on
+`tests/diagnostics/compare_with_deployed.py`): the **tool surface is identical** — 60 tools on
 both sides, none missing, none extra — and the same entities and ids come back (categories,
 statuses and user info 100% identical, `get_experiment` 81%).
 

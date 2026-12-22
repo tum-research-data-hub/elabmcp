@@ -179,7 +179,7 @@ def main() -> int:
         if session_id:
             legacy_headers["Mcp-Session-Id"] = session_id
         resp, body = rpc(base, "tools/list", token=full, headers=legacy_headers, modern=False)
-        check(len(tool_names(body)) == 59, f"full token lists all 59 tools (got {len(tool_names(body))})")
+        check(len(tool_names(body)) == 60, f"full token lists all 60 tools (got {len(tool_names(body))})")
 
         print("\n-- SDK client against the proxy URL --")
 
@@ -191,7 +191,7 @@ def main() -> int:
                 return len(tools), result.content[0].text[:80], client.protocol_version
 
         n_tools, snippet, negotiated = asyncio.run(sdk_check())
-        check(n_tools == 59 and negotiated == "2026-07-28",
+        check(n_tools == 60 and negotiated == "2026-07-28",
               f"SDK client: {n_tools} tools, negotiated {negotiated}")
 
         print("-- X-Write-Scope header (compatibility with the old proxy) --")

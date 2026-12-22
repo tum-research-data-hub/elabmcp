@@ -29,7 +29,7 @@ elabftw-mcp (image, ~200 MB)  →  /el/register (key + profile + tool scope)
    docker run --rm -p 127.0.0.1:8082:8081 -e MCP_JWT_SECRET=… elabftw-mcp:0.1.0
    curl -s http://127.0.0.1:8082/status        # protocol + mode
    ```
-   Expected: `/status` answers, `/register` renders, the tool list matches this repo's 41 tools.
+   Expected: `/status` answers, `/register` renders, the tool list matches this repo's 60 tools.
 2. **Register a personal URL against the real eLabFTW instance** through `:8082` and call two
    read tools and one write tool through an MCP client. Nothing else on the host changed yet.
 3. **Add the service to compose** next to the existing proxy (new service name, port 8081,
