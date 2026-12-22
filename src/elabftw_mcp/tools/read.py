@@ -106,6 +106,11 @@ async def _list_entities(entity_type: str, *, q=None, extended=None, limit=25, o
         "compound": normalize_query(compound),
         "full": normalize_query(full),
     }
+    excerpt_limit = _excerpt_limit(body_excerpt_chars)
+    if excerpt_limit:
+        # The list API omits the body unless full=1; only turn it on when an
+        # excerpt was actually requested.
+        params["full"] = 1
     date_from_dt = parse_datetime_bound(date_from, "date_from")
     date_to_dt = parse_datetime_bound(date_to, "date_to", end_of_day=True)
     modified_since_dt = parse_datetime_bound(modified_since, "modified_since")
@@ -160,7 +165,6 @@ async def _list_entities(entity_type: str, *, q=None, extended=None, limit=25, o
     if modified_since is not None and str(modified_since).strip():
         filters["modified_since"] = modified_since
 
-    excerpt_limit = _excerpt_limit(body_excerpt_chars)
     if excerpt_limit:
         filters["body_excerpt_chars"] = excerpt_limit
         enriched: list[Any] = []
@@ -169,6 +173,14 @@ async def _list_entities(entity_type: str, *, q=None, extended=None, limit=25, o
                 enriched.append(row)
                 continue
             raw_body = row.get("body") if isinstance(row.get("body"), str) else row.get("body_html")
+            if not isinstance(raw_body, str) and row.get("id") is not None:
+                # Last resort for instances that ignore full=1: fetch the body.
+                try:
+                    entity = await api.get_json(f"{entity_type}/{parse_id(row['id'], 'id')}")
+                    if isinstance(entity, dict):
+                        raw_body = entity.get("body") or entity.get("body_html")
+                except Exception:  # noqa: BLE001 - a missing body must not fail the list
+                    raw_body = None
             copy = dict(row)
             if isinstance(raw_body, str):
                 plain = " ".join(html_to_text(raw_body).split())
@@ -408,34 +420,23 @@ async def summarize_period_context(date_from: Optional[str] = None, date_to: Opt
         chars = 1500
     chars = max(100, min(chars, 8000))
     listing = json.loads(await _list_entities(
-        "experiments", limit=limit, offset=0, order="date", sort="desc", compact=False,
-        fields=["id", "title", "date", "fullname", "status_title", "category_title", "tags", "body"],
-        date_from=date_from, date_to=date_to))
+        "experiments", limit=limit, offset=0, order="date", sort="desc",
+        fields=["id", "title", "date", "fullname", "status_title", "category_title", "tags"],
+        date_from=date_from, date_to=date_to, body_excerpt_chars=chars))
     rows = listing.get("results") or []
-    api = client()
     entries: list[dict[str, Any]] = []
     for row in rows:
         if not isinstance(row, dict):
             continue
-        eid = row.get("id")
-        body = row.get("body")
-        if not isinstance(body, str) and eid is not None:
-            try:
-                entity = await api.get_json(f"experiments/{parse_id(eid, 'id')}")
-                if isinstance(entity, dict):
-                    body = entity.get("body")
-            except Exception:  # noqa: BLE001 - a missing body must not fail the digest
-                body = None
-        text = html_to_text(body) if isinstance(body, str) else ""
         entries.append({
-            "id": eid,
+            "id": row.get("id"),
             "title": row.get("title"),
             "date": row.get("date"),
             "author": row.get("fullname"),
             "status": row.get("status_title"),
             "category": row.get("category_title"),
             "tags": row.get("tags") or [],
-            "text_excerpt": truncate_chars(text, chars),
+            "text_excerpt": row.get("body_excerpt") or "",
         })
     return as_json({
         "period": {"date_from": date_from, "date_to": date_to},
