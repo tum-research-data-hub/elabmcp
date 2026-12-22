@@ -29,6 +29,7 @@ OFFLINE_SUITES = [
     "test_ai_tools.py",
     "test_transports.py",
     "test_profile_http.py",
+    "test_proxy_offline.py",
 ]
 
 

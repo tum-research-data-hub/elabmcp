@@ -106,6 +106,18 @@ async def close_http_client() -> None:
 def credentials() -> tuple[str, str]:
     """(base_url, api_key) for the current request, with a readable error."""
     config = get_config()
+    if config.server.hosted:
+        # Hosted: credentials come only from the request's signed token. Falling
+        # back to config.elabftw would let a request without a token act as the
+        # operator's default key.
+        base_url = (base_url_var.get() or "").rstrip("/")
+        api_key = api_key_var.get() or ""
+        if not base_url or not api_key:
+            raise ElabFTWError(
+                "This request carries no eLabFTW credentials. Register at "
+                "/register to get a personal MCP URL."
+            )
+        return base_url, api_key
     base_url = (base_url_var.get() or config.elabftw.base_url or "").rstrip("/")
     api_key = api_key_var.get() or config.elabftw.api_key or ""
     if not base_url:

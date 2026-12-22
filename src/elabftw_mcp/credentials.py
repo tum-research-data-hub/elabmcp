@@ -31,5 +31,12 @@ def set_credentials(base_url: str, api_key: str, profile: str | None = None,
     trace_id_var.set(trace_id)
 
 
+def hosted_mode() -> bool:
+    """True while the process serves the hosted (multi-user) proxy."""
+    from .config import get_config
+
+    return bool(get_config().server.hosted)
+
+
 def current_trace_id() -> str:
     return trace_id_var.get() or ""

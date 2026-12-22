@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .config import get_config
-from .credentials import write_profile_var
+from .credentials import hosted_mode, write_profile_var
 from .errors import WriteNotAllowed
 
 FLAG_LABELS = {
@@ -16,16 +16,25 @@ FLAG_LABELS = {
 }
 
 
+def _unset_profile() -> str | None:
+    """What an unset write profile means: read-only in hosted mode, the host
+    flags in stdio mode (stdio relies on the unset profile today)."""
+    return "r" if hosted_mode() else None
+
+
 def effective_flags() -> dict[str, bool]:
     config = get_config()
-    flags = config.effective_write_flags(write_profile_var.get())
+    profile = write_profile_var.get()
+    if profile is None:
+        profile = _unset_profile()
+    flags = config.effective_write_flags(profile)
     if not config.features.write_enabled:
         return {k: False for k in flags}
     return flags
 
 
 def current_profile() -> str:
-    return write_profile_var.get() or "f"
+    return write_profile_var.get() or ("r" if hosted_mode() else "f")
 
 
 def is_allowed(flag: str) -> bool:

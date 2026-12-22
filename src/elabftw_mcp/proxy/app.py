@@ -10,8 +10,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import socket
 import time
 import urllib.parse
+import ipaddress
 from collections import deque
 from contextlib import asynccontextmanager
 from typing import Any, Optional
@@ -121,24 +123,28 @@ class MCPTokenMiddleware:
 
         token = _extract_token(scope)
         payload = decode_token(token) if token else None
-        if token and not payload:
-            audit("mcp_invalid_token", token_prefix=token[:12])
+        if not payload:
+            if token:
+                audit("mcp_invalid_token", token_prefix=token[:12])
+                message = "Invalid or expired token"
+            else:
+                audit("mcp_missing_token")
+                message = "A token is required"
             body = json.dumps({"jsonrpc": "2.0", "id": None,
-                               "error": {"code": -32001, "message": "Invalid or expired token"}}).encode()
+                               "error": {"code": -32001, "message": message}}).encode()
             await send({"type": "http.response.start", "status": 401,
                         "headers": [(b"content-type", b"application/json"),
                                     (b"content-length", str(len(body)).encode())]})
             await send({"type": "http.response.body", "body": body})
             return
 
-        if payload:
-            profile = payload.get("p") or "r"
-            header_scope = _WRITE_SCOPES.get(_extract_header(scope, b"x-write-scope").lower())
-            if header_scope and _PROFILE_RANK[header_scope] < _PROFILE_RANK.get(profile, 0):
-                audit("mcp_write_scope_narrowed", token_profile=profile, request_scope=header_scope)
-                profile = header_scope
-            set_credentials(payload["u"], payload["k"], profile, payload.get("t"))
-            audit("mcp_request", user=payload.get("p"), tools=len(payload.get("t") or []))
+        profile = payload.get("p") or "r"
+        header_scope = _WRITE_SCOPES.get(_extract_header(scope, b"x-write-scope").lower())
+        if header_scope and _PROFILE_RANK[header_scope] < _PROFILE_RANK.get(profile, 0):
+            audit("mcp_write_scope_narrowed", token_profile=profile, request_scope=header_scope)
+            profile = header_scope
+        set_credentials(payload["u"], payload["k"], profile, payload.get("t"))
+        audit("mcp_request", user=payload.get("p"), tools=len(payload.get("t") or []))
         await self.app(scope, receive, send)
 
 
@@ -173,10 +179,12 @@ async def _validate_key(base_url: str, api_key: str, verify: bool) -> tuple[int,
     """(status, info) — 200 means the key works; info carries user + key capability."""
     base = base_url.rstrip("/")
     headers = {"Authorization": api_key}
-    async with httpx.AsyncClient(timeout=20.0, verify=verify, follow_redirects=True) as client:
+    # No redirects: a redirect could send this request to a host that the
+    # base-URL check never saw. The upstream answer's body is never echoed.
+    async with httpx.AsyncClient(timeout=20.0, verify=verify, follow_redirects=False) as client:
         info_resp = await client.get(f"{base}/api/v2/info", headers=headers)
         if info_resp.status_code != 200:
-            return info_resp.status_code, {"detail": info_resp.text[:200]}
+            return info_resp.status_code, {}
         info = info_resp.json() if info_resp.text else {}
         user: dict[str, Any] = {}
         try:
@@ -195,6 +203,43 @@ async def _validate_key(base_url: str, api_key: str, verify: bool) -> tuple[int,
         except (httpx.HTTPError, ValueError, TypeError):
             can_write = None
     return 200, {"instance": info, "user": user or {}, "can_write": can_write}
+
+
+def _base_url_problem(base_url: str, config: Config) -> str | None:
+    """Why /register must refuse this base URL, or None when it is acceptable.
+
+    Prevents a registration from pointing the server at an internal address
+    (SSRF), unless the operator explicitly allowed private targets or pinned
+    the URL to the configured eLabFTW instance.
+    """
+    parsed = urllib.parse.urlsplit(base_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return "The eLabFTW base URL must be an http(s) URL."
+    if config.server.allowed_base_urls:
+        want = (parsed.scheme, parsed.hostname.lower(), parsed.port)
+        allowed = {
+            (u.scheme, (u.hostname or "").lower(), u.port)
+            for u in (urllib.parse.urlsplit(x) for x in config.server.allowed_base_urls)
+        }
+        if want not in allowed:
+            return "This eLabFTW instance is not enabled on this server."
+    if config.server.allow_private_base_urls:
+        return None
+    configured = urllib.parse.urlsplit(config.elabftw.base_url or "")
+    if (configured.hostname or "").lower() == parsed.hostname.lower():
+        return None
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or None, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        return "Could not resolve the eLabFTW host name."
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0])
+        except ValueError:
+            continue
+        if not ip.is_global:
+            return "The eLabFTW base URL must be a public internet address."
+    return None
 
 
 _TOOL_CACHE: list[dict[str, str]] | None = None
@@ -233,14 +278,17 @@ def client_ip(request: Request) -> str:
     """
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
-        first = forwarded.split(",")[0].strip()
-        if first:
-            return first
+        # The hop closest to us is the one Caddy wrote; a client-supplied
+        # leading entry must not choose the rate-limit bucket.
+        hops = [part.strip() for part in forwarded.split(",") if part.strip()]
+        if hops:
+            return hops[-1]
     return request.client.host if request.client else "unknown"
 
 
 def create_app(config: Config | None = None) -> FastAPI:
     config = config or get_config()
+    config.server.hosted = True
     set_config(config)
 
     limiter = RateLimiter(int(os.environ.get("ELABFTW_MCP_RATE_LIMIT", "10")))
@@ -281,26 +329,32 @@ def create_app(config: Config | None = None) -> FastAPI:
             return HTMLResponse(register_ui.error_page("API key and base URL are required."),
                                 status_code=400)
 
+        problem = _base_url_problem(base_url, config)
+        if problem:
+            return HTMLResponse(register_ui.error_page(problem), status_code=400)
+
+        # Always validate the key, whatever the form's own `validated` flag says.
+        # The flag only chooses the response (profile page vs. token); it must not
+        # be able to switch the check off.
+        try:
+            status, detail = await _validate_key(base_url, api_key, config.elabftw.verify_tls)
+        except httpx.HTTPError:
+            return HTMLResponse(register_ui.error_page(
+                "Could not reach the eLabFTW instance"), status_code=400)
+        if status == 401:
+            return HTMLResponse(register_ui.error_page(
+                "The API key was rejected (HTTP 401)", "Check the key in your eLabFTW account."),
+                status_code=401)
+        if status == 403:
+            return HTMLResponse(register_ui.error_page(
+                "The key is valid but access was denied (HTTP 403)."), status_code=403)
+        if status != 200:
+            return HTMLResponse(register_ui.error_page(
+                f"eLabFTW answered HTTP {status}"), status_code=400)
+        audit("register_key_validated", base_url=base_url,
+              user=(detail.get("user") or {}).get("userid"),
+              can_write=detail.get("can_write"))
         if str(form.get("validated", "")) != "1":
-            try:
-                status, detail = await _validate_key(base_url, api_key, config.elabftw.verify_tls)
-            except httpx.HTTPError as exc:
-                return HTMLResponse(register_ui.error_page(
-                    "Could not reach the eLabFTW instance", str(exc)), status_code=400)
-            if status == 401:
-                return HTMLResponse(register_ui.error_page(
-                    "The API key was rejected (HTTP 401)", "Check the key in your eLabFTW account."),
-                    status_code=401)
-            if status == 403:
-                return HTMLResponse(register_ui.error_page(
-                    "The key is valid but access was denied (HTTP 403)."), status_code=403)
-            if status != 200:
-                return HTMLResponse(register_ui.error_page(
-                    f"eLabFTW answered HTTP {status}", str(detail.get("detail", ""))[:200]),
-                    status_code=400)
-            audit("register_key_validated", base_url=base_url,
-                  user=(detail.get("user") or {}).get("userid"),
-                  can_write=detail.get("can_write"))
             return HTMLResponse(register_ui.profile_page(
                 base_url, api_key, detail.get("user") or {}, detail.get("can_write"),
                 await _tools_for_ui()))

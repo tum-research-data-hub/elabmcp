@@ -83,6 +83,14 @@ class Server:
     # Which tools exist at all: readonly-minimal, readonly-expanded or hybrid.
     # Empty means: derive from features.write_enabled (read-only -> expanded).
     tool_profile: str = ""
+    # Set at runtime by the hosted proxy. Hosted requests must carry a signed
+    # token; there is never a fallback to the configured eLabFTW key.
+    hosted: bool = False
+    # When non-empty, /register accepts only these eLabFTW base URLs (scheme,
+    # host and port are compared). Empty keeps registration open to any instance.
+    allowed_base_urls: list[str] = field(default_factory=list)
+    # Allow loopback/private eLabFTW URLs in /register. Only for local tests.
+    allow_private_base_urls: bool = False
 
 @dataclass
 class ElabFTW:
