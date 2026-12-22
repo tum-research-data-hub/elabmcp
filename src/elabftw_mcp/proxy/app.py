@@ -193,6 +193,11 @@ async def _validate_key(base_url: str, api_key: str, verify: bool) -> tuple[int,
                 user = me.json()
         except httpx.HTTPError:
             user = {}
+        # Sysadmin keys are not allowed for hosted registration (as in the
+        # previous R-based proxy): they are a deployment-level key, not a
+        # user credential.
+        if int(user.get("is_sysadmin") or 0) == 1:
+            return 403, {"error": "sysadmin_key"}
         can_write: int | None = None
         try:
             keys = await client.get(f"{base}/api/v2/apikeys", headers=headers)
@@ -346,6 +351,10 @@ def create_app(config: Config | None = None) -> FastAPI:
                 "The API key was rejected (HTTP 401)", "Check the key in your eLabFTW account."),
                 status_code=401)
         if status == 403:
+            if detail.get("error") == "sysadmin_key":
+                return HTMLResponse(register_ui.error_page(
+                    "Sysadmin API keys are not allowed for MCP registration",
+                    "Please use a regular user key or a team admin key."), status_code=403)
             return HTMLResponse(register_ui.error_page(
                 "The key is valid but access was denied (HTTP 403)."), status_code=403)
         if status != 200:

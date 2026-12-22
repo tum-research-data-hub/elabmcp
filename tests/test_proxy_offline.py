@@ -175,6 +175,51 @@ def main() -> int:
         finally:
             proxy_app._validate_key = original
 
+        print("\n-- sysadmin keys are refused at registration --")
+
+        async def sysadmin_rejecting(base_url, api_key, verify):
+            return 403, {"error": "sysadmin_key"}
+
+        proxy_app._validate_key = sysadmin_rejecting
+        try:
+            resp = client.post("/register", data={
+                "api_key": "sysadmin-key", "base_url": "https://elabftw.example.test",
+                "validated": "1", "profile": "f",
+            })
+            check("sysadmin key -> 403 with a sysadmin message",
+                  resp.status_code == 403 and "Sysadmin" in resp.text,
+                  f"got {resp.status_code}")
+        finally:
+            proxy_app._validate_key = original
+
+        import asyncio
+        import http.server
+        import threading
+
+        class Stub(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                payload = ({"userid": 1, "is_sysadmin": 1}
+                           if self.path.endswith("/users/me") else {"elabftw_version": "6.0"})
+                body = json.dumps(payload).encode()
+                self.send_response(200 if not self.path.endswith("/apikeys") else 404)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stub)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            st, det = asyncio.run(original(
+                f"http://127.0.0.1:{srv.server_address[1]}", "key", False))
+            check("_validate_key rejects an is_sysadmin key",
+                  st == 403 and det.get("error") == "sysadmin_key", f"{st} {det}")
+        finally:
+            srv.shutdown()
+
         print("\n-- rate-limit client address --")
         from starlette.requests import Request
 
