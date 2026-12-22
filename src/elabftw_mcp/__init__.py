@@ -5,9 +5,9 @@ Tool surface and domain logic are modelled on Marvin Luepke's elabR / elabrmcp
 Python on the MCP Python SDK v2 (protocol revision 2026-07-28).
 """
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
-USER_AGENT = "elabftw-mcp/0.2.0"
+USER_AGENT = "elabftw-mcp/0.2.1"
 
 
 def __getattr__(name):
